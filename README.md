@@ -1,6 +1,6 @@
-# Bizim Dilek Ağacımız
+# Doğruluk Payı Yeni Yıl Ağacı
 
-Supabase'e bağlı, yerel çalışan ortak dilek ağacı prototipi.
+Doğruluk Payı ekibi için hazırlanan, Supabase'e bağlı ortak yılbaşı ağacı.
 
 ## Çalıştırma
 
@@ -17,6 +17,7 @@ Ardından `http://localhost:4173` adresini açın.
 - İlk kullanıcı hesap açıp bir ağaç oluşturur.
 - Ağaç sahibi sınırsız kullanımlı özel davet linki üretir.
 - Davet linkinden giriş yapan kullanıcı otomatik olarak ağaca katılır.
-- Üyeler süs, dilek ve hediye ekleyebilir.
+- Yetkili üyeler aynı ağaca süs, dilek ve hediye ekleyebilir.
+- Tüm içerik Supabase'de saklanır ve RLS kurallarıyla ekip üyeleriyle sınırlandırılır.
 
-Uygulama henüz yayınlanmamıştır.
+Canlı site: https://eylulbuyuktunca.github.io/dilek-agaci/
