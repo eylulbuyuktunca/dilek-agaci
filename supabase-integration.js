@@ -10,6 +10,7 @@
   const cloud = {
     user: null,
     activeTree: null,
+    memberships: [],
     ready: false,
     poller: null,
     authMode: 'signin'
@@ -18,7 +19,7 @@
   const integrationStyle = document.createElement('style');
   integrationStyle.textContent = `
     .dp-auth-gate{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:22px;background:rgba(36,78,70,.48);backdrop-filter:blur(7px)}
-    .dp-auth-gate[hidden],.dp-account-bar[hidden]{display:none!important}
+    .dp-auth-gate[hidden],.dp-account-bar[hidden],.dp-members-gate[hidden]{display:none!important}
     .dp-auth-card{width:min(430px,100%);padding:25px;border:1px solid #d1bfb1;border-radius:18px;background:#fff5e8;color:#244e46;box-shadow:0 24px 90px rgba(36,78,70,.28);font-family:'IBM Plex Sans',Arial,sans-serif}
     .dp-auth-card h2{margin:0 0 6px;font:400 31px/1.1 Georgia,serif;color:#214f43}
     .dp-auth-card>p{margin:4px 0 18px;color:#65746b;font:14px/1.5 'IBM Plex Sans',Arial,sans-serif}
@@ -33,6 +34,21 @@
     .dp-account-email{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#65746b}
     .dp-account-bar button{border:1px solid #cdbca9;border-radius:7px;background:#fffaf2;padding:7px 9px}
     .dp-account-bar .dp-invite-button{background:#285b4d;color:#fff9ef;border-color:#285b4d}
+    .dp-members-gate{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:22px;background:rgba(36,78,70,.52);backdrop-filter:blur(7px)}
+    .dp-members-card{width:min(620px,100%);max-height:min(720px,90dvh);overflow:auto;padding:24px;border:1px solid #d1bfb1;border-radius:18px;background:#fff5e8;color:#244e46;box-shadow:0 24px 90px rgba(36,78,70,.32);font-family:'IBM Plex Sans',Arial,sans-serif}
+    .dp-members-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}
+    .dp-members-head h2{margin:0 0 5px;font:400 30px/1.1 Georgia,serif;color:#214f43}
+    .dp-members-head p{margin:0;color:#65746b;font-size:14px;line-height:1.5}
+    .dp-members-close{border:1px solid #cdbca9;border-radius:8px;background:#fffaf2;padding:8px 11px}
+    .dp-member-list{display:grid;gap:9px}
+    .dp-member-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;padding:13px;border:1px solid #dfd1c3;border-radius:12px;background:#fffaf2}
+    .dp-member-email{display:block;overflow:hidden;text-overflow:ellipsis;font-weight:600;white-space:nowrap}
+    .dp-member-status{display:block;margin-top:3px;color:#65746b;font-size:12px}
+    .dp-member-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+    .dp-member-actions button{border:1px solid #cdbca9;border-radius:7px;background:#fff;padding:7px 9px}
+    .dp-member-actions .approve{border-color:#285b4d;background:#285b4d;color:#fff9ef}
+    .dp-member-actions .danger{border-color:#d6a29e;color:#9e4a47}
+    .dp-members-empty{padding:20px;border:1px dashed #cdbca9;border-radius:12px;color:#65746b;text-align:center}
     @media(max-width:650px){.dp-account-email{display:none}.dp-account-bar{top:6px;right:6px}.dp-auth-card{padding:20px}}
   `;
   document.head.append(integrationStyle);
@@ -44,7 +60,7 @@
           <button class="dp-auth-tab active" type="button" data-mode="signin">Giriş yap</button>
           <button class="dp-auth-tab" type="button" data-mode="signup">Hesap aç</button>
         </div>
-        <div class="dp-invite-note" id="dpInviteNote" ${inviteCode ? '' : 'hidden'}>Bu ortak ağaca davetlisin. Giriş yaptıktan sonra otomatik olarak katılacaksın.</div>
+        <div class="dp-invite-note" id="dpInviteNote" ${inviteCode ? '' : 'hidden'}>Bu ortak ağaca davetlisin. Giriş yaptıktan sonra katılım isteğin ağaç sahibine gönderilecek.</div>
         <h2 id="dpAuthTitle">Ağacımıza dön</h2>
         <p id="dpAuthCopy">Ortak ağacı görmek ve süslemek için hesabına giriş yap.</p>
         <form id="dpAuthForm">
@@ -61,7 +77,20 @@
     <div class="dp-account-bar" id="dpAccountBar" hidden>
       <span class="dp-account-email" id="dpAccountEmail"></span>
       <button class="dp-invite-button" id="dpInviteButton" type="button" hidden>Davet linki</button>
+      <button id="dpMembersButton" type="button" hidden>Üyeler</button>
       <button id="dpLogoutButton" type="button">Çıkış</button>
+    </div>
+    <div class="dp-members-gate" id="dpMembersGate" hidden>
+      <section class="dp-members-card" role="dialog" aria-modal="true" aria-labelledby="dpMembersTitle">
+        <div class="dp-members-head">
+          <div>
+            <h2 id="dpMembersTitle">Üye onayları</h2>
+            <p>Katılmak isteyenleri onayla, reddet veya mevcut üyeleri çıkar.</p>
+          </div>
+          <button class="dp-members-close" id="dpMembersClose" type="button">Kapat</button>
+        </div>
+        <div class="dp-member-list" id="dpMemberList"></div>
+      </section>
     </div>
   `);
 
@@ -79,7 +108,11 @@
     accountBar: document.getElementById('dpAccountBar'),
     accountEmail: document.getElementById('dpAccountEmail'),
     inviteButton: document.getElementById('dpInviteButton'),
-    logoutButton: document.getElementById('dpLogoutButton')
+    membersButton: document.getElementById('dpMembersButton'),
+    logoutButton: document.getElementById('dpLogoutButton'),
+    membersGate: document.getElementById('dpMembersGate'),
+    membersClose: document.getElementById('dpMembersClose'),
+    memberList: document.getElementById('dpMemberList')
   };
 
   const main = document.querySelector('main');
@@ -97,7 +130,7 @@
     });
     ui.title.textContent = signup ? 'Aramıza katıl' : 'Ağacımıza dön';
     ui.copy.textContent = signup
-      ? 'Hesabını oluştur; davet edildiğin ortak ağaca hemen katıl.'
+      ? 'Hesabını oluştur; davet edildiğin ortak ağaç için onay isteği gönder.'
       : 'Ortak ağacı görmek ve süslemek için hesabına giriş yap.';
     ui.submit.textContent = signup ? 'Hesap aç' : 'Giriş yap';
     ui.password.autocomplete = signup ? 'new-password' : 'current-password';
@@ -120,15 +153,36 @@
     ui.tabs.hidden = false;
     ui.createTree.hidden = true;
     ui.accountBar.hidden = true;
+    ui.membersGate.hidden = true;
     main.inert = true;
+  }
+
+  function isOwner() {
+    return cloud.activeTree?.owner_id === cloud.user?.id;
   }
 
   function showTree() {
     ui.gate.hidden = true;
     ui.accountBar.hidden = false;
     ui.accountEmail.textContent = cloud.user?.email || 'Üye';
-    ui.inviteButton.hidden = cloud.activeTree?.owner_id !== cloud.user?.id;
+    ui.inviteButton.hidden = !isOwner();
+    ui.membersButton.hidden = !isOwner();
     main.inert = false;
+  }
+
+  function showPending(membership) {
+    cloud.activeTree = null;
+    ui.gate.hidden = false;
+    ui.form.hidden = true;
+    ui.tabs.hidden = true;
+    ui.createTree.hidden = true;
+    ui.title.textContent = 'Onayın bekleniyor';
+    ui.copy.textContent = `${membership.tree_name || 'Ortak ağaç'} için katılım isteğin ağaç sahibine gönderildi. Onaylandığında bu ekran kendiliğinden açılacak.`;
+    ui.accountBar.hidden = false;
+    ui.accountEmail.textContent = cloud.user?.email || 'Üye';
+    ui.inviteButton.hidden = true;
+    ui.membersButton.hidden = true;
+    main.inert = true;
   }
 
   function showTreeSetup() {
@@ -143,6 +197,7 @@
     ui.accountBar.hidden = false;
     ui.accountEmail.textContent = cloud.user?.email || 'Üye';
     ui.inviteButton.hidden = true;
+    ui.membersButton.hidden = true;
     main.inert = true;
   }
 
@@ -257,27 +312,34 @@
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete('invite');
     history.replaceState({}, '', cleanUrl);
-    toast('Ortak ağaca katıldın! 🎄');
+    toast('Katılım isteğin ağaç sahibine gönderildi.');
   }
 
   async function loadTrees() {
-    const { data, error } = await client
-      .from('trees')
-      .select('*')
-      .order('created_at', { ascending: true });
+    const { data, error } = await client.rpc('get_my_tree_memberships');
     if (error) {
       toast('Ağaç bilgileri yüklenemedi: ' + friendlyError(error.message));
       return;
     }
 
-    cloud.activeTree = data?.[0] || null;
-    if (!cloud.activeTree) {
+    cloud.memberships = data || [];
+    const approved = cloud.memberships.find((membership) => membership.status === 'approved' || membership.role === 'owner');
+    const pending = cloud.memberships.find((membership) => membership.status === 'pending');
+
+    if (!approved) {
+      cloud.activeTree = null;
       items = [];
       render();
-      showTreeSetup();
+      if (pending) showPending(pending);
+      else showTreeSetup();
       return;
     }
 
+    cloud.activeTree = {
+      id: approved.tree_id,
+      name: approved.tree_name,
+      owner_id: approved.owner_id
+    };
     showTree();
     await loadCloudItems();
   }
@@ -285,6 +347,7 @@
   async function applySession(session) {
     cloud.user = session?.user || null;
     cloud.ready = false;
+    cloud.memberships = [];
     clearInterval(cloud.poller);
     items = [];
     page = 0;
@@ -301,12 +364,119 @@
     await loadTrees();
     cloud.poller = window.setInterval(() => {
       if (cloud.activeTree && !document.getElementById('modal').open) loadCloudItems(true);
+      else loadTrees();
     }, 6000);
+  }
+
+  function renderMembers(members) {
+    ui.memberList.replaceChildren();
+    const pendingCount = members.filter((member) => member.status === 'pending').length;
+    ui.membersButton.textContent = pendingCount ? `Üyeler (${pendingCount})` : 'Üyeler';
+
+    if (!members.length) {
+      const empty = document.createElement('div');
+      empty.className = 'dp-members-empty';
+      empty.textContent = 'Henüz üye veya katılım isteği yok.';
+      ui.memberList.append(empty);
+      return;
+    }
+
+    members.forEach((member) => {
+      const row = document.createElement('div');
+      row.className = 'dp-member-row';
+
+      const info = document.createElement('div');
+      const email = document.createElement('span');
+      email.className = 'dp-member-email';
+      email.textContent = member.email || 'E-posta bulunamadı';
+      const status = document.createElement('span');
+      status.className = 'dp-member-status';
+      status.textContent = member.role === 'owner'
+        ? 'Ağaç sahibi'
+        : member.status === 'pending' ? 'Onay bekliyor' : 'Onaylı üye';
+      info.append(email, status);
+      row.append(info);
+
+      const actions = document.createElement('div');
+      actions.className = 'dp-member-actions';
+      if (member.role !== 'owner') {
+        if (member.status === 'pending') {
+          const approve = document.createElement('button');
+          approve.className = 'approve';
+          approve.type = 'button';
+          approve.dataset.action = 'approve';
+          approve.dataset.userId = member.user_id;
+          approve.textContent = 'Onayla';
+
+          const reject = document.createElement('button');
+          reject.className = 'danger';
+          reject.type = 'button';
+          reject.dataset.action = 'reject';
+          reject.dataset.userId = member.user_id;
+          reject.textContent = 'Reddet';
+          actions.append(approve, reject);
+        } else {
+          const remove = document.createElement('button');
+          remove.className = 'danger';
+          remove.type = 'button';
+          remove.dataset.action = 'remove';
+          remove.dataset.userId = member.user_id;
+          remove.textContent = 'Üyeyi çıkar';
+          actions.append(remove);
+        }
+      }
+      row.append(actions);
+      ui.memberList.append(row);
+    });
+  }
+
+  async function loadMembers() {
+    if (!isOwner()) return;
+    ui.membersGate.hidden = false;
+    ui.memberList.innerHTML = '<div class="dp-members-empty">Yükleniyor…</div>';
+    const { data, error } = await client.rpc('list_tree_members', {
+      p_tree_id: cloud.activeTree.id
+    });
+    if (error) {
+      ui.memberList.innerHTML = '<div class="dp-members-empty">Üyeler yüklenemedi.</div>';
+      toast(friendlyError(error.message));
+      return;
+    }
+    renderMembers(data || []);
+  }
+
+  async function reviewMember(action, userId) {
+    if (!isOwner()) return;
+    if ((action === 'reject' || action === 'remove') && !window.confirm(
+      action === 'reject' ? 'Bu katılım isteğini reddetmek istiyor musun?' : 'Bu üyeyi ağaçtan çıkarmak istiyor musun?'
+    )) return;
+
+    const { error } = await client.rpc('review_tree_member', {
+      p_tree_id: cloud.activeTree.id,
+      p_user_id: userId,
+      p_action: action
+    });
+    if (error) {
+      toast(friendlyError(error.message));
+      return;
+    }
+    toast(action === 'approve' ? 'Üye onaylandı.' : action === 'reject' ? 'İstek reddedildi.' : 'Üye çıkarıldı.');
+    await loadMembers();
   }
 
   ui.tabs.addEventListener('click', (event) => {
     const button = event.target.closest('[data-mode]');
     if (button) setAuthMode(button.dataset.mode);
+  });
+
+  ui.membersButton.addEventListener('click', loadMembers);
+  ui.membersClose.addEventListener('click', () => { ui.membersGate.hidden = true; });
+  ui.membersGate.addEventListener('click', (event) => {
+    if (event.target === ui.membersGate) ui.membersGate.hidden = true;
+  });
+  ui.memberList.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-action][data-user-id]');
+    if (button) reviewMember(button.dataset.action, button.dataset.userId);
   });
 
   ui.form.addEventListener('submit', async (event) => {
