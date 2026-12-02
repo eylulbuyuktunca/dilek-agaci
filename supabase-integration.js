@@ -141,10 +141,13 @@
     const value = String(message || '').toLowerCase();
     if (value.includes('invalid login')) return 'E-posta veya şifre doğru görünmüyor.';
     if (value.includes('already registered')) return 'Bu e-postayla zaten bir hesap var.';
+    if (value.includes('email not confirmed')) return 'E-postanı henüz doğrulamamışsın. Gelen kutundaki (ve spam klasöründeki) doğrulama bağlantısına tıkla.';
+    if (value.includes('rate limit') || value.includes('security purposes')) return 'Çok fazla deneme yapıldı. Biraz bekleyip yeniden dene.';
+    if (value.includes('not authorized')) return 'Doğrulama e-postası bu adrese gönderilemedi. Ağaç sahibine haber ver.';
     if (value.includes('password')) return 'Şifre en az 6 karakter olmalı.';
-    if (value.includes('email')) return 'Geçerli bir e-posta adresi yazmalısın.';
+    if (value.includes('invalid') && value.includes('email')) return 'Geçerli bir e-posta adresi yazmalısın.';
     if (value.includes('row-level security')) return 'Bu işlem için yetkin yok.';
-    return 'Bir şey ters gitti. Lütfen yeniden dene.';
+    return 'Bir şey ters gitti (' + (message || 'bilinmeyen hata') + ')';
   }
 
   function showAuth() {
@@ -287,11 +290,12 @@
         created_by: cloud.user.id,
         item_type: itemType,
         message: encodeItem(item),
-        position_x: Number(item.x),
-        position_y: Number(item.y)
+        position_x: Math.round(Number(item.x)),
+        position_y: Math.round(Number(item.y))
       });
       if (error) {
         delete item._saving;
+        console.error('tree_items insert hatası:', error);
         toast('Kaydedilemedi: ' + friendlyError(error.message));
         return;
       }
